@@ -260,24 +260,39 @@ export const api = {
     return request(`/api/team/members?refresh=${refresh}`);
   },
 
-  getPipelineRuns(refresh = false, top = 25): Promise<PipelineRunsResponse> {
-    return request(`/api/pipelines/runs?top=${top}&refresh=${refresh}`);
+  getPipelineRuns(refresh = false, top = 25, projects?: string[]): Promise<PipelineRunsResponse> {
+    const params = new URLSearchParams({ top: String(top), refresh: String(refresh) });
+    if (projects && projects.length > 0) {
+      for (const p of projects) params.append("projects", p);
+    }
+    return request(`/api/pipelines/runs?${params.toString()}`);
   },
 
-  getPipelineRunDetail(runId: number): Promise<PipelineRunDetailResponse> {
-    return request(`/api/pipelines/runs/${runId}`);
+  getPipelineRunDetail(runId: number, project = "DevOps"): Promise<PipelineRunDetailResponse> {
+    return request(`/api/pipelines/runs/${runId}?project=${encodeURIComponent(project)}`);
   },
 
-  getPipelineRunLog(runId: number, logId: number, tail = 500): Promise<PipelineLogResponse> {
-    return request(`/api/pipelines/runs/${runId}/logs/${logId}?tail=${tail}`);
+  getPipelineRunLog(
+    runId: number,
+    logId: number,
+    tail = 500,
+    project = "DevOps"
+  ): Promise<PipelineLogResponse> {
+    return request(
+      `/api/pipelines/runs/${runId}/logs/${logId}?tail=${tail}&project=${encodeURIComponent(project)}`
+    );
   },
 
-  getPipelineDefinitions(refresh = false): Promise<{
+  getPipelineDefinitions(refresh = false, projects?: string[]): Promise<{
     pipelines: string[];
     from_cache: boolean;
     last_updated_at?: string | null;
   }> {
-    return request(`/api/pipelines/definitions?refresh=${refresh}`);
+    const params = new URLSearchParams({ refresh: String(refresh) });
+    if (projects && projects.length > 0) {
+      for (const p of projects) params.append("projects", p);
+    }
+    return request(`/api/pipelines/definitions?${params.toString()}`);
   },
 
   getPipelineNotificationSettings(): Promise<PipelineNotificationSettings> {

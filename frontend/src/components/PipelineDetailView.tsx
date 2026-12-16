@@ -112,11 +112,13 @@ export function PipelineDetailView({
   const [logFilter, setLogFilter] = useState("");
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
+  const runProject = initialRun?.project || detail?.project || "DevOps";
+
   const fetchDetail = async (silent = false) => {
     if (!silent) setLoading(true);
     setError(null);
     try {
-      const res = await api.getPipelineRunDetail(runId);
+      const res = await api.getPipelineRunDetail(runId, runProject);
       setDetail(res);
       setSelectedStep((prev) => {
         if (prev && res.steps.some((s) => s.id === prev.id)) {
@@ -165,7 +167,7 @@ export function PipelineDetailView({
     setLogLoading(true);
     setLogError(null);
     api
-      .getPipelineRunLog(runId, selectedStep.log_id, 600)
+      .getPipelineRunLog(runId, selectedStep.log_id, 600, runProject)
       .then((res) => {
         if (!cancelled) setLogData(res);
       })

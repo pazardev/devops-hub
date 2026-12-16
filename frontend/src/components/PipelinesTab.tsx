@@ -54,6 +54,7 @@ export function PipelinesTab() {
   const [error, setError] = useState<string | null>(null);
 
   const [search, setSearch] = useState("");
+  const [projectFilter, setProjectFilter] = useState<string[]>([]);
   const [pipelineFilter, setPipelineFilter] = useState<string[]>([]);
   const [branchFilter, setBranchFilter] = useState<string[]>([]);
   const [resultFilter, setResultFilter] = useState<"ALL" | "SUCCEEDED" | "FAILED" | "RUNNING">("ALL");
@@ -143,11 +144,15 @@ export function PipelinesTab() {
   const options = useMemo(() => {
     const hasConfigured =
       pipeSettings?.notify_mode === "selected" && pipeSettings.watched_pipelines.length > 0;
+    const projects = Array.from(
+      new Set(scopedRuns.map((r) => r.project || "").filter(Boolean))
+    ).sort((a, b) => a.localeCompare(b));
     const names = hasConfigured
       ? [...pipeSettings.watched_pipelines].sort((a, b) => a.localeCompare(b))
       : Array.from(new Set(scopedRuns.map((r) => r.pipeline_name))).sort((a, b) => a.localeCompare(b));
     const branches = Array.from(new Set(scopedRuns.map((r) => r.source_branch).filter(Boolean))).sort();
     return {
+      projects: projects.map((p) => ({ value: p, label: p })),
       pipelines: names.map((n) => ({ value: n, label: n })),
       branches: branches.map((b) => ({ value: b, label: b })),
     };
@@ -156,12 +161,14 @@ export function PipelinesTab() {
   const baseFiltered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return scopedRuns.filter((r) => {
+      if (projectFilter.length > 0 && !projectFilter.includes(r.project || "")) return false;
       if (pipelineFilter.length > 0 && !pipelineFilter.includes(r.pipeline_name)) return false;
       if (branchFilter.length > 0 && !branchFilter.includes(r.source_branch)) return false;
 
       if (q) {
         const hit =
           String(r.id).includes(q) ||
+          (r.project || "").toLowerCase().includes(q) ||
           r.pipeline_name.toLowerCase().includes(q) ||
           r.source_branch.toLowerCase().includes(q) ||
           (r.requested_by || "").toLowerCase().includes(q);
@@ -169,7 +176,7 @@ export function PipelinesTab() {
       }
       return true;
     });
-  }, [scopedRuns, pipelineFilter, branchFilter, search]);
+  }, [scopedRuns, projectFilter, pipelineFilter, branchFilter, search]);
 
   const filtered = useMemo(() => {
     return baseFiltered.filter((r) => {
@@ -311,6 +318,16 @@ export function PipelinesTab() {
             Filtros:
           </span>
 
+          {options.projects.length > 0 && (
+            <MultiSelect
+              label="Proyecto"
+              options={options.projects}
+              selected={projectFilter}
+              onChange={setProjectFilter}
+              searchPlaceholder="Buscar proyecto..."
+            />
+          )}
+
           <MultiSelect
             label="Pipeline"
             options={options.pipelines}
@@ -332,7 +349,7 @@ export function PipelinesTab() {
       {/* KPIs */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {[
-          { key: "ALL" as const, label: "Total (DevOps)", count: counts.total },
+          { key: "ALL" as const, label: "Total", count: counts.total },
           { key: "SUCCEEDED" as const, label: "Succeeded", count: counts.succeeded },
           { key: "FAILED" as const, label: "Failed", count: counts.failed },
           { key: "RUNNING" as const, label: "En ejecución", count: counts.running },
@@ -462,6 +479,11 @@ export function PipelinesTab() {
                           )}
                           {b.label}
                         </span>
+                        {run.project && (
+                          <span className="rounded-md border border-slate-700 bg-slate-950 px-2 py-0.5 text-[11px] font-medium text-slate-300">
+                            {run.project}
+                          </span>
+                        )}
                         <span className="text-sm font-medium text-slate-100 hover:text-indigo-300">
                           {run.pipeline_name}
                         </span>

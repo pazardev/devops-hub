@@ -167,6 +167,7 @@ export interface ReviewNotificationSettings {
 
 export interface PipelineRunInfo {
   id: number;
+  project?: string;
   pipeline_name: string;
   build_number?: string | null;
   status: string;
@@ -227,6 +228,7 @@ export interface PipelineLogResponse {
 export interface PipelineNotificationSettings {
   enabled: boolean;
   notify_mode: "all" | "selected";
+  watched_projects?: string[];
   watched_pipelines: string[];
   browser_notifications: boolean;
   sound_enabled: boolean;

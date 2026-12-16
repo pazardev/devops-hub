@@ -1109,6 +1109,7 @@ def list_pipeline_runs(top: int = 20, project: str = "DevOps") -> list[PipelineR
         runs.append(
             PipelineRunInfo(
                 id=rid,
+                project=project,
                 pipeline_name=defn.get("name", "Pipeline"),
                 build_number=r.get("buildNumber"),
                 status=r.get("status", "unknown"),
@@ -1129,6 +1130,65 @@ def list_pipeline_definitions(project: str = "DevOps") -> list[str]:
     if not isinstance(raw, list):
         return []
     names = {str(p.get("name", "")).strip() for p in raw if p.get("name")}
+    return sorted(names, key=str.casefold)
+
+
+def list_pipeline_runs_multi(projects: list[str], top: int = 20) -> list[PipelineRunInfo]:
+    """Fetch and merge pipeline runs across multiple Azure DevOps projects in parallel."""
+    clean = [p.strip() for p in projects if p and p.strip()]
+    if not clean:
+        clean = ["DevOps"]
+    if len(clean) == 1:
+        return list_pipeline_runs(top=top, project=clean[0])
+
+    all_runs: list[PipelineRunInfo] = []
+    errors: list[Exception] = []
+    with ThreadPoolExecutor(max_workers=min(len(clean), 5)) as pool:
+        futs = {pool.submit(list_pipeline_runs, top, proj): proj for proj in clean}
+        for fut, proj in futs.items():
+            try:
+                all_runs.extend(fut.result())
+            except Exception as exc:  # noqa: BLE001
+                errors.append(exc)
+
+    if not all_runs and errors:
+        raise errors[0]
+
+    active_statuses = {"inProgress", "notStarted", "cancelling"}
+    all_runs.sort(
+        key=lambda r: (
+            0 if r.status in active_statuses else 1,
+            "" if r.queue_time is None else r.queue_time,
+        ),
+    )
+    # Keep active first, then newest queue_time/id descending
+    active = [r for r in all_runs if r.status in active_statuses]
+    inactive = [r for r in all_runs if r.status not in active_statuses]
+    active.sort(key=lambda r: (r.queue_time or "", r.id), reverse=True)
+    inactive.sort(key=lambda r: (r.queue_time or "", r.id), reverse=True)
+    return [*active, *inactive]
+
+
+def list_pipeline_definitions_multi(projects: list[str]) -> list[str]:
+    """Fetch and merge unique pipeline definition names across multiple projects."""
+    clean = [p.strip() for p in projects if p and p.strip()]
+    if not clean:
+        clean = ["DevOps"]
+    if len(clean) == 1:
+        return list_pipeline_definitions(project=clean[0])
+
+    names: set[str] = set()
+    errors: list[Exception] = []
+    with ThreadPoolExecutor(max_workers=min(len(clean), 5)) as pool:
+        futs = {pool.submit(list_pipeline_definitions, proj): proj for proj in clean}
+        for fut in futs:
+            try:
+                names.update(fut.result())
+            except Exception as exc:  # noqa: BLE001
+                errors.append(exc)
+
+    if not names and errors:
+        raise errors[0]
     return sorted(names, key=str.casefold)
 
 

@@ -753,31 +753,53 @@ def update_review_notification_settings(
     return ReviewNotificationSettings(**payload, updated_at=updated_at)
 
 
+def _resolve_pipeline_projects(
+    project: str | None,
+    projects: list[str] | None,
+) -> list[str]:
+    if projects:
+        clean = [p.strip() for p in projects if p and p.strip()]
+        if clean:
+            return clean
+    if project and project.strip():
+        return [project.strip()]
+    saved = cache_db.get_setting(PIPELINE_NOTIF_SETTING_KEY)
+    if saved:
+        data, _ = saved
+        cfg_projects = [str(p).strip() for p in (data.get("watched_projects") or []) if str(p).strip()]
+        if cfg_projects:
+            return cfg_projects
+    return ["DevOps"]
+
+
 @app.get("/api/pipelines/runs", response_model=PipelineRunsResponse)
 def get_pipeline_runs(
     top: int = Query(default=20, ge=1, le=50),
-    project: str = Query(default="DevOps"),
+    project: str | None = Query(default=None),
+    projects: list[str] | None = Query(default=None),
     refresh: bool = Query(default=False),
 ) -> PipelineRunsResponse:
-    cache_key = f"pipeline_runs:{project}:{top}"
+    target_projects = _resolve_pipeline_projects(project, projects)
+    proj_label = ", ".join(target_projects)
+    cache_key = f"pipeline_runs:{'|'.join(sorted(target_projects))}:{top}"
     if not refresh:
         cached = cache_db.get_cached_json(cache_key)
         if cached is not None:
             items, updated_at = cached
             return PipelineRunsResponse(
-                project=project,
+                project=proj_label,
                 items=items,
                 from_cache=True,
                 last_updated_at=updated_at,
             )
     try:
-        items = pr_service.list_pipeline_runs(top=top, project=project)
+        items = pr_service.list_pipeline_runs_multi(projects=target_projects, top=top)
     except AzCliError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
     updated_at = cache_db.save_cached_json(cache_key, [it.model_dump() for it in items])
     return PipelineRunsResponse(
-        project=project,
+        project=proj_label,
         items=items,
         from_cache=False,
         last_updated_at=updated_at,
@@ -786,17 +808,19 @@ def get_pipeline_runs(
 
 @app.get("/api/pipelines/definitions")
 def get_pipeline_definitions(
-    project: str = Query(default="DevOps"),
+    project: str | None = Query(default=None),
+    projects: list[str] | None = Query(default=None),
     refresh: bool = Query(default=False),
 ) -> dict:
-    cache_key = f"pipeline_defs:{project}"
+    target_projects = _resolve_pipeline_projects(project, projects)
+    cache_key = f"pipeline_defs:{'|'.join(sorted(target_projects))}"
     if not refresh:
         cached = cache_db.get_cached_json(cache_key)
         if cached is not None:
             names, updated_at = cached
             return {"pipelines": names, "from_cache": True, "last_updated_at": updated_at}
     try:
-        names = pr_service.list_pipeline_definitions(project=project)
+        names = pr_service.list_pipeline_definitions_multi(projects=target_projects)
     except AzCliError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
     updated_at = cache_db.save_cached_json(cache_key, names)

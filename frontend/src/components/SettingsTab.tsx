@@ -126,10 +126,12 @@ export function SettingsTab({ onAccountChanged }: SettingsTabProps) {
   const [pipeSettings, setPipeSettings] = useState<PipelineNotificationSettings>({
     enabled: true,
     notify_mode: "selected",
+    watched_projects: ["DevOps"],
     watched_pipelines: [],
     browser_notifications: true,
     sound_enabled: false,
   });
+  const [availableProjects, setAvailableProjects] = useState<string[]>([]);
   const [knownPipelines, setKnownPipelines] = useState<string[]>([]);
   const [refreshingPipelines, setRefreshingPipelines] = useState(false);
   const [savingPipe, setSavingPipe] = useState(false);
@@ -612,7 +614,8 @@ export function SettingsTab({ onAccountChanged }: SettingsTabProps) {
       api.getReviewPRs({ includeMine: false, cacheOnly: true }).catch(() => null),
       api.getPipelineNotificationSettings().catch(() => null),
       api.getPipelineDefinitions(false).catch(() => null),
-    ]).then(([profileRes, accsRes, whRes, awsRes, saved, teamRes, reviews, savedPipe, pipeDefs]) => {
+      api.getProjects(true).catch(() => null),
+    ]).then(([profileRes, accsRes, whRes, awsRes, saved, teamRes, reviews, savedPipe, pipeDefs, projsRes]) => {
       if (profileRes) setAuthProfile(profileRes);
       if (Array.isArray(accsRes)) setAccounts(accsRes);
       if (Array.isArray(whRes)) setWebhooks(whRes);
@@ -626,8 +629,23 @@ export function SettingsTab({ onAccountChanged }: SettingsTabProps) {
       }
       setKnownCreators(Array.from(names).sort((a, b) => a.localeCompare(b)));
 
-      if (savedPipe) setPipeSettings(savedPipe);
+      if (savedPipe) {
+        setPipeSettings({
+          ...savedPipe,
+          watched_projects:
+            savedPipe.watched_projects && savedPipe.watched_projects.length > 0
+              ? savedPipe.watched_projects
+              : ["DevOps"],
+        });
+      }
       if (pipeDefs?.pipelines) setKnownPipelines(pipeDefs.pipelines);
+      if (projsRes?.projects && Array.isArray(projsRes.projects)) {
+        setAvailableProjects(
+          projsRes.projects
+            .filter(Boolean)
+            .sort((a: string, b: string) => a.localeCompare(b))
+        );
+      }
 
       setLoading(false);
     });
@@ -636,12 +654,27 @@ export function SettingsTab({ onAccountChanged }: SettingsTabProps) {
   const refreshPipelinesList = async () => {
     setRefreshingPipelines(true);
     try {
-      const res = await api.getPipelineDefinitions(true);
+      const projs =
+        pipeSettings.watched_projects && pipeSettings.watched_projects.length > 0
+          ? pipeSettings.watched_projects
+          : ["DevOps"];
+      const res = await api.getPipelineDefinitions(true, projs);
       setKnownPipelines(res.pipelines || []);
     } finally {
       setRefreshingPipelines(false);
     }
   };
+
+  const projectOptions = useMemo(() => {
+    const merged = new Set([
+      ...availableProjects,
+      ...(pipeSettings.watched_projects || ["DevOps"]),
+    ]);
+    return Array.from(merged)
+      .filter(Boolean)
+      .sort((a, b) => a.localeCompare(b))
+      .map((name) => ({ value: name, label: name }));
+  }, [availableProjects, pipeSettings.watched_projects]);
 
   const pipelineOptions = useMemo(() => {
     const merged = new Set([...knownPipelines, ...pipeSettings.watched_pipelines]);
@@ -1966,6 +1999,43 @@ export function SettingsTab({ onAccountChanged }: SettingsTabProps) {
               searchable={false}
               dropdownWidthClass="w-72"
             />
+          </div>
+        </div>
+
+        <div className="space-y-3 rounded-xl border border-slate-800 bg-slate-950/50 p-4">
+          <div className="text-xs font-semibold tracking-wide text-slate-300 uppercase">
+            Proyectos a consultar en Pipelines
+          </div>
+          <p className="text-xs text-slate-400">
+            Elige uno o varios proyectos de Azure DevOps. Todas sus ejecuciones se centralizan en la pestaña Pipelines y en el monitoreo de fallos.
+          </p>
+          <div className="flex flex-wrap items-center gap-3">
+            <MultiSelect
+              label={`Proyectos (${projectOptions.length})`}
+              options={projectOptions}
+              selected={pipeSettings.watched_projects || ["DevOps"]}
+              onChange={(next) =>
+                setPipeSettings((p) => ({
+                  ...p,
+                  watched_projects: next.length > 0 ? next : ["DevOps"],
+                }))
+              }
+              searchPlaceholder="Buscar proyecto..."
+            />
+            {availableProjects.length > 0 && (
+              <button
+                type="button"
+                onClick={() =>
+                  setPipeSettings((p) => ({
+                    ...p,
+                    watched_projects: availableProjects,
+                  }))
+                }
+                className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs text-slate-300 hover:border-indigo-500 hover:text-indigo-300"
+              >
+                Seleccionar todos ({availableProjects.length})
+              </button>
+            )}
           </div>
         </div>
 

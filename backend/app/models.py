@@ -416,6 +416,7 @@ class NotificationsInbox(BaseModel):
 
 class PipelineRunInfo(BaseModel):
     id: int
+    project: str = ""
     pipeline_name: str
     build_number: str | None = None
     status: str
@@ -468,6 +469,7 @@ class PipelineRunDetailResponse(BaseModel):
 class PipelineNotificationSettings(BaseModel):
     enabled: bool = True
     notify_mode: Literal["all", "selected"] = "selected"
+    watched_projects: list[str] = Field(default_factory=lambda: ["DevOps"])
     watched_pipelines: list[str] = Field(default_factory=list)
     browser_notifications: bool = True
     sound_enabled: bool = False
