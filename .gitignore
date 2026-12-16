@@ -1,0 +1,33 @@
+# Environment & secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Local SQLite databases & backups
+*.db
+*.db-wal
+*.db-shm
+*.db.tmp
+backups/*.db
+backups/*.db.tmp
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# Backend Python
+backend/**/__pycache__/
+**/__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+
+# Packages & OS
+*.tar.gz
+*.zip
+.DS_Store
+Thumbs.db

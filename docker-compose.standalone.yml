@@ -1,0 +1,27 @@
+services:
+  devops-hub:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: devops_hub
+    init: true
+    restart: unless-stopped
+    ports:
+      - "${HUB_PORT:-4300}:4300"
+    environment:
+      AZDO_ORG_URL: ${AZDO_ORG_URL:-https://dev.azure.com/your-org}
+      AZDO_PR_PROJECT: ${AZDO_PR_PROJECT:-}
+      AZDO_DEFAULT_PROJECTS: ${AZDO_DEFAULT_PROJECTS:-}
+      DEVOPS_HUB_WORKSPACE: /workspace
+      AZURE_CORE_COLLECT_TELEMETRY: "false"
+    volumes:
+      - ${WORKSPACE_DIR:-.}:/workspace
+      - ${HOME:-${USERPROFILE}}/.azure:/root/.azure
+      - ${HOME:-${USERPROFILE}}/.aws:/root/.aws:ro
+      - ${HOME:-${USERPROFILE}}/.ssh:/root/.ssh:ro
+      - ${HOME:-${USERPROFILE}}/.gitconfig:/root/.gitconfig:ro
+      - devops-hub-data:/app/data
+      - ./backups:/app/backups
+
+volumes:
+  devops-hub-data:
